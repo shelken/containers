@@ -5,7 +5,7 @@ variable "APP" {
 }
 
 variable "VERSION" {
-  default = "0.1.6"
+  default = "0.1.7"
 }
 
 variable "SOURCE" {
