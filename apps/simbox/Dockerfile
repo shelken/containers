@@ -1,7 +1,7 @@
-# x86sim v0.13.0 要求 glibc 2.38/2.39+，需使用 Debian 13 (trixie)
+# x86sim v0.13+ 要求 glibc 2.38/2.39+，需使用 Debian 13 (trixie)
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-ARG VERSION
+ARG SIMBOX_VERSION
 ARG X86SIM_VERSION
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # 安装上游发布 wheel 并校验 SHA256SUMS.txt
 RUN set -eux; \
-    ver="${VERSION#v}"; \
+    ver="${SIMBOX_VERSION#v}"; \
     whl="simbox-${ver}-py3-none-any.whl"; \
     base="https://github.com/anshpay/simbox/releases/download/v${ver}"; \
     mkdir -p /tmp/simbox-dl; \
@@ -60,18 +60,6 @@ ENV HOME=/data/simbox \
 
 USER 1000:1000
 WORKDIR /data/simbox
-
-# 以实际运行时的非 root 身份验证启动器加载、必需 CLI 与共享库完整度（使用临时目录避免重复 payload 落入镜像层）
-RUN set -eux; \
-    export XDG_DATA_HOME=/tmp/x86sim-check/data \
-           XDG_CACHE_HOME=/tmp/x86sim-check/cache \
-           XDG_RUNTIME_DIR=/tmp/x86sim-check/run; \
-    mkdir -p "${XDG_DATA_HOME}" "${XDG_CACHE_HOME}"; \
-    install -d -m 0700 "${XDG_RUNTIME_DIR}"; \
-    "${SIMBOX_X86SIM_BIN}" x86sim --help >/dev/null; \
-    "${SIMBOX_X86SIM_BIN}" aot setup check --json > /tmp/x86sim-check/check.json || true; \
-    python3 -c 'import json; data = json.load(open("/tmp/x86sim-check/check.json")); checks = {c["name"]: c for c in data.get("checks", [])}; print(json.dumps(checks, indent=2)); assert checks.get("Programs", {}).get("level") == "ok", checks.get("Programs"); assert "Shared libraries" not in checks, checks.get("Shared libraries")'; \
-    rm -rf /tmp/x86sim-check
 
 EXPOSE 8080
 

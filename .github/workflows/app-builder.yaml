@@ -134,6 +134,16 @@ jobs:
           source: ./apps/${{ inputs.app }}
           targets: image
 
+      - name: Test App
+        if: ${{ !inputs.release }}
+        env:
+          APP: ${{ inputs.app }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}:sandbox
+        run: |-
+          if [ -x "./apps/${APP}/test.sh" ]; then
+            "./apps/${APP}/test.sh" "${IMAGE}"
+          fi
+
       - name: Export Digest
         if: ${{ inputs.release }}
         run: |-

@@ -13,4 +13,4 @@ install -d -m 0700 "${XDG_RUNTIME_DIR}"
 rm -f "${XDG_RUNTIME_DIR}/x86sim-serve.json"
 
 # simbox turbo serve start 默认带 --bg，容器主进程需直接前台运行 serve
-exec "${SIMBOX_X86SIM_BIN}" serve --listen "0.0.0.0:${SIMBOX_PORT:-8080}"
+exec "${SIMBOX_X86SIM_BIN}" serve --listen "0.0.0.0:${SIMBOX_PORT:-8080}" "$@"

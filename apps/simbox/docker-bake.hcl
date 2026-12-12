@@ -5,13 +5,17 @@ variable "APP" {
 }
 
 variable "VERSION" {
+  default = "0.1.0"
+}
+
+variable "SIMBOX_VERSION" {
   // renovate: datasource=github-releases depName=anshpay/simbox
   default = "0.1.1"
 }
 
 variable "X86SIM_VERSION" {
   // renovate: datasource=github-releases depName=x86sim/x86sim
-  default = "0.13.0"
+  default = "0.13.1"
 }
 
 variable "SOURCE" {
@@ -29,11 +33,13 @@ target "image" {
     "linux/amd64"
   ]
   args = {
-    VERSION        = "${VERSION}"
+    SIMBOX_VERSION = "${SIMBOX_VERSION}"
     X86SIM_VERSION = "${X86SIM_VERSION}"
   }
   labels = {
     "org.opencontainers.image.source" = "${SOURCE}"
+    "io.shelken.simbox.version"       = "${SIMBOX_VERSION}"
+    "io.shelken.x86sim.version"       = "${X86SIM_VERSION}"
   }
 }
 
