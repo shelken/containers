@@ -7,6 +7,8 @@ FROM ghcr.io/jdx/mise:2026.12.6@sha256:69dd5e24afd791466468353c293028f47ec9e6cf1
 
 FROM ghcr.io/actions/actions-runner:${VERSION}
 
+ARG NIX_VERSION
+
 USER root
 
 RUN apt-get -qq update \
@@ -31,7 +33,8 @@ RUN apt-get -qq update \
   && apt-get -qq update \
   && apt-get -qq install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
-  && install -d -m 0755 -o runner -g runner /nix /etc/nix \
+  && install -d -m 0755 -o runner -g runner /nix \
+  && install -d -m 0755 /etc/nix \
   && printf '%s\n' \
     'experimental-features = nix-command flakes' \
     'sandbox = false' \
@@ -51,7 +54,7 @@ ENV USER=runner \
     NIX_SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt" \
     PATH="/home/runner/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon --no-modify-profile \
+RUN curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION:?}/install" | sh -s -- --no-daemon --no-modify-profile --no-channel-add \
   && nix-collect-garbage -d \
   && rm -rf /home/runner/.cache/* \
   && gh --version \
@@ -61,4 +64,5 @@ RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon --no-modify-
   && uv --version \
   && bun --version \
   && mise --version \
-  && nix --version
+  && nix --version \
+  && nix eval --expr '1 + 1'

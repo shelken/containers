@@ -9,6 +9,11 @@ variable "VERSION" {
   default = "2.339.0"
 }
 
+variable "NIX_VERSION" {
+  // renovate: datasource=github-tags depName=NixOS/nix
+  default = "2.36.0"
+}
+
 variable "SOURCE" {
   default = "https://github.com/actions/runner"
 }
@@ -21,6 +26,7 @@ target "image" {
   inherits = ["docker-metadata-action"]
   args = {
     VERSION = "${VERSION}"
+    NIX_VERSION = "${NIX_VERSION}"
   }
   labels = {
     "org.opencontainers.image.source" = "${SOURCE}"
@@ -36,6 +42,7 @@ target "image-local" {
 target "image-all" {
   inherits = ["image"]
   platforms = [
+    "linux/amd64",
     "linux/arm64"
   ]
 }
