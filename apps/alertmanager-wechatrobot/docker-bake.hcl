@@ -5,12 +5,12 @@ variable "APP" {
 }
 
 variable "VERSION" {
-  default = "0.1.10"
+  default = "0.1.11"
 }
 
 variable "GO_VERSION" {
   // renovate: datasource=docker depName=golang
-  default = "1.27.4"
+  default = "1.27.5"
 }
 
 group "default" {
