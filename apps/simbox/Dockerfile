@@ -27,7 +27,7 @@ RUN set -eux; \
     pip install --no-cache-dir --no-deps "/tmp/simbox-dl/${whl}"; \
     rm -rf /tmp/simbox-dl
 
-# 预解压 AppImage，免除容器运行时 /dev/fuse 依赖
+# 预解压 AppImage 并放开只读/遍历权限，确保非 root 用户可读可执行且不可写
 RUN set -eux; \
     ver="${X86SIM_VERSION#v}"; \
     file="x86sim-${ver}-x86_64.AppImage"; \
@@ -38,24 +38,12 @@ RUN set -eux; \
     (cd /tmp/x86sim-dl && sha256sum -c --ignore-missing SHA256SUMS); \
     chmod +x "/tmp/x86sim-dl/${file}"; \
     (cd /opt/x86sim && "/tmp/x86sim-dl/${file}" --appimage-extract >/dev/null); \
+    chmod -R a+rX,go-w,u-s,g-s /opt/x86sim/squashfs-root; \
     rm -rf /tmp/x86sim-dl
-
-# 构建期实测真实启动器加载、必需 CLI 与共享库完整度（使用临时目录避免重复 payload 落入镜像层）
-RUN set -eux; \
-    export XDG_DATA_HOME=/tmp/x86sim-check/data \
-           XDG_CACHE_HOME=/tmp/x86sim-check/cache \
-           XDG_RUNTIME_DIR=/tmp/x86sim-check/run \
-           X86SIM_DARLING_MODE=nonroot; \
-    mkdir -p "${XDG_DATA_HOME}" "${XDG_CACHE_HOME}" "${XDG_RUNTIME_DIR}"; \
-    /opt/x86sim/squashfs-root/AppRun x86sim --help >/dev/null; \
-    /opt/x86sim/squashfs-root/AppRun aot setup check --json > /tmp/x86sim-check/check.json || true; \
-    python3 -c 'import json, sys; data = json.load(open("/tmp/x86sim-check/check.json")); checks = {c["name"]: c for c in data.get("checks", [])}; print(json.dumps(checks, indent=2)); assert checks.get("Programs", {}).get("level") == "ok", checks.get("Programs"); assert "Shared libraries" not in checks, checks.get("Shared libraries")'; \
-    rm -rf /tmp/x86sim-check
 
 RUN groupadd --gid 1000 simbox && \
     useradd --uid 1000 --gid 1000 --home-dir /data/simbox --shell /bin/bash simbox && \
-    install -d -m 0755 -o 1000 -g 1000 /data/simbox && \
-    install -d -m 0700 -o 1000 -g 1000 /run/x86sim
+    install -d -m 0755 -o 1000 -g 1000 /data/simbox
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
@@ -67,11 +55,23 @@ ENV HOME=/data/simbox \
     XDG_CONFIG_HOME=/data/simbox/xdg/config \
     XDG_CACHE_HOME=/data/simbox/xdg/cache \
     XDG_STATE_HOME=/data/simbox/xdg/state \
-    XDG_RUNTIME_DIR=/run/x86sim \
+    XDG_RUNTIME_DIR=/dev/shm/x86sim \
     X86SIM_DARLING_MODE=nonroot
 
 USER 1000:1000
 WORKDIR /data/simbox
+
+# 以实际运行时的非 root 身份验证启动器加载、必需 CLI 与共享库完整度（使用临时目录避免重复 payload 落入镜像层）
+RUN set -eux; \
+    export XDG_DATA_HOME=/tmp/x86sim-check/data \
+           XDG_CACHE_HOME=/tmp/x86sim-check/cache \
+           XDG_RUNTIME_DIR=/tmp/x86sim-check/run; \
+    mkdir -p "${XDG_DATA_HOME}" "${XDG_CACHE_HOME}"; \
+    install -d -m 0700 "${XDG_RUNTIME_DIR}"; \
+    "${SIMBOX_X86SIM_BIN}" x86sim --help >/dev/null; \
+    "${SIMBOX_X86SIM_BIN}" aot setup check --json > /tmp/x86sim-check/check.json || true; \
+    python3 -c 'import json; data = json.load(open("/tmp/x86sim-check/check.json")); checks = {c["name"]: c for c in data.get("checks", [])}; print(json.dumps(checks, indent=2)); assert checks.get("Programs", {}).get("level") == "ok", checks.get("Programs"); assert "Shared libraries" not in checks, checks.get("Shared libraries")'; \
+    rm -rf /tmp/x86sim-check
 
 EXPOSE 8080
 
