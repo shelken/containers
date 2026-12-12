@@ -5,6 +5,10 @@ variable "APP" {
 }
 
 variable "VERSION" {
+  default = "0.1.0"
+}
+
+variable "RUNNER_VERSION" {
   // renovate: datasource=docker depName=ghcr.io/actions/actions-runner
   default = "2.339.0"
 }
@@ -25,11 +29,13 @@ group "default" {
 target "image" {
   inherits = ["docker-metadata-action"]
   args = {
-    VERSION = "${VERSION}"
+    RUNNER_VERSION = "${RUNNER_VERSION}"
     NIX_VERSION = "${NIX_VERSION}"
   }
   labels = {
     "org.opencontainers.image.source" = "${SOURCE}"
+    "io.shelken.runner.version"       = "${RUNNER_VERSION}"
+    "io.shelken.nix.version"          = "${NIX_VERSION}"
   }
 }
 
