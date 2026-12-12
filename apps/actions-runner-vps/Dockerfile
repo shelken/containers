@@ -40,7 +40,8 @@ RUN apt-get -qq update \
   && apt-get -qq update \
   && apt-get -qq install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
-  && adduser --disabled-password --gecos "" --uid 1001 runner \
+  && groupadd --gid 1001 runner \
+  && useradd --uid 1001 --gid 1001 --create-home --shell /bin/bash runner \
   && install -d -m 0755 -o runner -g runner /nix \
   && install -d -m 0755 /etc/nix \
   && printf '%s\n' \
