@@ -24,6 +24,10 @@ group "default" {
 
 target "image" {
   inherits = ["docker-metadata-action"]
+  # x86sim 仅提供 linux/amd64 二进制，本地与发布构建统一约束平台
+  platforms = [
+    "linux/amd64"
+  ]
   args = {
     VERSION        = "${VERSION}"
     X86SIM_VERSION = "${X86SIM_VERSION}"
@@ -41,8 +45,4 @@ target "image-local" {
 
 target "image-all" {
   inherits = ["image"]
-  # x86sim 仅提供 linux/amd64 二进制
-  platforms = [
-    "linux/amd64"
-  ]
 }
