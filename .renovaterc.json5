@@ -36,7 +36,6 @@
       versioningTemplate: "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}",
     },
   ],
-  // bumpVersions 放在 packageRules 里按应用拆分: 全局配置会在分支内任意文件更新时 bump 所有匹配文件
   packageRules: [
     {
       // Dockerfile 里的 ARG GO_VERSION 只是 fallback, 实际版本由 docker-bake.hcl 提供并由注解跟踪
@@ -46,37 +45,14 @@
       enabled: false,
     },
     {
-      description: "Bump alertmanager-wechatrobot patch version when its own dependencies update",
-      matchFileNames: ["apps/alertmanager-wechatrobot/**"],
+      // 从本次分支实际变更的 upgrades 动态提取顶层 apps/<app> 目录，兼容 group:allNonMajor 且不连坐其他应用
+      description: "Bump app patch version when its own dependencies update",
+      matchFileNames: ["apps/**"],
       bumpVersions: [
         {
-          filePatterns: ["apps/alertmanager-wechatrobot/docker-bake.hcl"],
-          matchStrings: [
-            'variable "VERSION"\\s*\\{\\s*\\n\\s*default\\s*=\\s*"(?<version>[^"]+)"',
+          filePatterns: [
+            "/^(?:{{#each (distinct (lookupArray upgrades 'packageFileDir'))}}{{#unless @first}}|{{/unless}}{{{replace '^(apps/[^/]+)/.*$' '$1' this}}}{{/each}})/docker-bake\\.hcl$/",
           ],
-          bumpType: "patch",
-        },
-      ],
-    },
-    {
-      description: "Bump simple-hello-world patch version when its own dependencies update",
-      matchFileNames: ["apps/simple-hello-world/**"],
-      bumpVersions: [
-        {
-          filePatterns: ["apps/simple-hello-world/docker-bake.hcl"],
-          matchStrings: [
-            'variable "VERSION"\\s*\\{\\s*\\n\\s*default\\s*=\\s*"(?<version>[^"]+)"',
-          ],
-          bumpType: "patch",
-        },
-      ],
-    },
-    {
-      description: "Bump zte-mifi-exporter patch version when its own dependencies update",
-      matchFileNames: ["apps/zte-mifi-exporter/**"],
-      bumpVersions: [
-        {
-          filePatterns: ["apps/zte-mifi-exporter/docker-bake.hcl"],
           matchStrings: [
             'variable "VERSION"\\s*\\{\\s*\\n\\s*default\\s*=\\s*"(?<version>[^"]+)"',
           ],
