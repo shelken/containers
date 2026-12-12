@@ -1,5 +1,5 @@
 # x86sim v0.13+ 要求 glibc 2.38/2.39+，需使用 Debian 13 (trixie)
-FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 ARG SIMBOX_VERSION
 ARG X86SIM_VERSION
