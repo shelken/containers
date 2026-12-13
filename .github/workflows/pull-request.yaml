@@ -61,7 +61,6 @@ jobs:
     uses: ./.github/workflows/app-builder.yaml
     permissions:
       contents: read
-    secrets: inherit
     strategy:
       matrix:
         app: ${{ fromJSON(needs.changed.outputs.apps) }}
@@ -86,4 +85,4 @@ jobs:
       - name: All jobs passed or skipped?
         if: ${{ !(contains(needs.*.result, 'failure')) }}
         run: |-
-          echo "All jobs passed or skipped" && echo "${{ toJSON(needs.*.result) }}"
+          echo "All jobs passed or skipped"

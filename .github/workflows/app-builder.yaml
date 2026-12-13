@@ -14,12 +14,16 @@ on:
         description: Release
         required: true
 
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}
+
 jobs:
   plan:
     name: Plan
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     outputs:
-      app-exists: ${{ steps.app-exists.outputs.exists }}
       platforms: ${{ steps.app-options.outputs.platforms }}
     steps:
       - name: Checkout
@@ -82,9 +86,11 @@ jobs:
       - name: Get Target Architecture
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         id: target
+        env:
+          PLATFORM: ${{ matrix.platform }}
         with:
           script: |-
-            core.setOutput('arch', '${{ matrix.platform }}'.split('/').pop());
+            core.setOutput('arch', process.env.PLATFORM.split('/').pop());
 
       - name: Get App Options
         uses: ./.github/actions/app-options
@@ -146,10 +152,11 @@ jobs:
 
       - name: Export Digest
         if: ${{ inputs.release }}
+        env:
+          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata).image['containerimage.digest'] }}
         run: |-
-          mkdir -p ${{ runner.temp }}/digests
-          DIGEST="${{ fromJSON(steps.bake.outputs.metadata).image['containerimage.digest'] }}"
-          touch "${{ runner.temp }}/digests/${DIGEST#sha256:}"
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
 
       - name: Upload Digest
         if: ${{ inputs.release }}
@@ -197,20 +204,23 @@ jobs:
       - name: Create Manifest List and Push
         working-directory: ${{ runner.temp }}/digests
         run: |-
-          docker buildx imagetools create \
-              $(jq --raw-output --compact-output '.target."docker-metadata-action".tags | map(select(startswith("ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}")) | "-t " + .) | join(" ")' ${{ runner.temp }}/docker-metadata-action-bake.json) \
-              $(printf 'ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}@sha256:%s ' *)
+          tags=$(jq -er --arg prefix "$IMAGE:" '.target."docker-metadata-action".tags[] | select(startswith($prefix))' "$RUNNER_TEMP/docker-metadata-action-bake.json")
+          args=()
+          while IFS= read -r tag; do
+            args+=(-t "$tag")
+          done <<< "$tags"
+          for digest in *; do
+            args+=("$IMAGE@sha256:$digest")
+          done
+          docker buildx imagetools create "${args[@]}"
 
-      - name: Inspect Image
-        run: |-
-          docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}:$(jq --raw-output '.target."docker-metadata-action".args.DOCKER_META_VERSION' ${{ runner.temp }}/docker-metadata-action-bake.json)
-
-      - name: Export Digest
+      - name: Inspect Image and Export Digest
         id: digest
         run: |-
-          TAG=$(jq --raw-output '.target."docker-metadata-action".args.DOCKER_META_VERSION' ${{ runner.temp }}/docker-metadata-action-bake.json)
-          DIGEST=$(docker buildx imagetools inspect ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}:${TAG} --format '{{ json . }}' | jq --raw-output '.manifest.digest')
-          echo "digest=${DIGEST}" >> $GITHUB_OUTPUT
+          tag=$(jq -er '.target."docker-metadata-action".args.DOCKER_META_VERSION' "$RUNNER_TEMP/docker-metadata-action-bake.json")
+          docker buildx imagetools inspect "$IMAGE:$tag"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{ json . }}' | jq -er '.manifest.digest')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   attest:
     if: ${{ inputs.release }}
@@ -228,7 +238,6 @@ jobs:
 
       - name: Pull Image for SBOM
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}
           DIGEST: ${{ needs.merge.outputs.digest }}
         run: |-
           docker pull "${IMAGE}@${DIGEST}"
@@ -251,5 +260,6 @@ jobs:
       - name: Verify Attestation
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.merge.outputs.digest }}
         run: |-
-          gh attestation verify --repo ${{ github.repository }} oci://ghcr.io/${{ github.repository_owner }}/${{ inputs.app }}@${{ needs.merge.outputs.digest }}
+          gh attestation verify --repo "$GITHUB_REPOSITORY" "oci://$IMAGE@$DIGEST"
