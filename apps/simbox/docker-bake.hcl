@@ -5,7 +5,7 @@ variable "APP" {
 }
 
 variable "VERSION" {
-  default = "0.1.4"
+  default = "0.1.5"
 }
 
 variable "SIMBOX_VERSION" {
@@ -15,7 +15,7 @@ variable "SIMBOX_VERSION" {
 
 variable "X86SIM_VERSION" {
   // renovate: datasource=github-releases depName=x86sim/x86sim
-  default = "0.13.2"
+  default = "0.13.3"
 }
 
 variable "SOURCE" {

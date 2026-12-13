@@ -19,13 +19,14 @@ typedef struct InstanceData {
   PFN_vkDestroyInstance DestroyInstance;
   PFN_vkEnumeratePhysicalDevices EnumeratePhysicalDevices;
   PFN_vkEnumeratePhysicalDeviceGroups EnumeratePhysicalDeviceGroups;
+  PFN_vkEnumeratePhysicalDeviceGroupsKHR EnumeratePhysicalDeviceGroupsKHR;
   PFN_vkEnumerateDeviceExtensionProperties EnumerateDeviceExtensionProperties;
   PFN_vkGetPhysicalDeviceFeatures2 GetPhysicalDeviceFeatures2;
   PFN_vkGetPhysicalDeviceFeatures2KHR GetPhysicalDeviceFeatures2KHR;
 } InstanceData;
 
 typedef struct PhysDevEntry {
-  void *dispatch_key;
+  VkPhysicalDevice handle;
   InstanceData *inst;
   bool checked;
   bool hide_quad;
@@ -48,9 +49,9 @@ static InstanceData *find_instance_locked(void *key) {
   return NULL;
 }
 
-static PhysDevEntry *find_physdev_locked(void *key) {
+static PhysDevEntry *find_physdev_locked(VkPhysicalDevice pd) {
   for (int i = 0; i < MAX_ENTRIES; i++) {
-    if (g_physdevs[i].inst && g_physdevs[i].dispatch_key == key) {
+    if (g_physdevs[i].inst && g_physdevs[i].handle == pd) {
       return &g_physdevs[i];
     }
   }
@@ -59,15 +60,18 @@ static PhysDevEntry *find_physdev_locked(void *key) {
 
 static void register_physdev_locked(VkPhysicalDevice pd, InstanceData *inst) {
   if (!pd || !inst) return;
-  void *key = get_dispatch_key(pd);
-  PhysDevEntry *existing = find_physdev_locked(key);
+  PhysDevEntry *existing = find_physdev_locked(pd);
   if (existing) {
-    existing->inst = inst;
+    if (existing->inst != inst) {
+      existing->inst = inst;
+      existing->checked = false;
+      existing->hide_quad = false;
+    }
     return;
   }
   for (int i = 0; i < MAX_ENTRIES; i++) {
     if (!g_physdevs[i].inst) {
-      g_physdevs[i].dispatch_key = key;
+      g_physdevs[i].handle = pd;
       g_physdevs[i].inst = inst;
       g_physdevs[i].checked = false;
       g_physdevs[i].hide_quad = false;
@@ -89,9 +93,8 @@ static VkLayerInstanceCreateInfo *get_chain_info(const VkInstanceCreateInfo *pCr
 }
 
 static bool should_hide_quad(VkPhysicalDevice pd, InstanceData *inst) {
-  void *key = get_dispatch_key(pd);
   pthread_mutex_lock(&g_lock);
-  PhysDevEntry *entry = find_physdev_locked(key);
+  PhysDevEntry *entry = find_physdev_locked(pd);
   if (entry && entry->checked) {
     bool res = entry->hide_quad;
     pthread_mutex_unlock(&g_lock);
@@ -121,7 +124,7 @@ static bool should_hide_quad(VkPhysicalDevice pd, InstanceData *inst) {
 
   bool hide = has_quad && !has_reconv;
   pthread_mutex_lock(&g_lock);
-  entry = find_physdev_locked(key);
+  entry = find_physdev_locked(pd);
   if (entry) {
     entry->checked = true;
     entry->hide_quad = hide;
@@ -152,28 +155,40 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateInstance(
     return res;
   }
 
+  PFN_vkDestroyInstance next_destroy = (PFN_vkDestroyInstance)next_gipa(*pInstance, "vkDestroyInstance");
   InstanceData *data = (InstanceData *)calloc(1, sizeof(InstanceData));
   if (!data) {
+    if (next_destroy) next_destroy(*pInstance, pAllocator);
+    *pInstance = VK_NULL_HANDLE;
     return VK_ERROR_OUT_OF_HOST_MEMORY;
   }
   data->instance = *pInstance;
   data->dispatch_key = get_dispatch_key(*pInstance);
   data->next_gipa = next_gipa;
-  data->DestroyInstance = (PFN_vkDestroyInstance)next_gipa(*pInstance, "vkDestroyInstance");
+  data->DestroyInstance = next_destroy;
   data->EnumeratePhysicalDevices = (PFN_vkEnumeratePhysicalDevices)next_gipa(*pInstance, "vkEnumeratePhysicalDevices");
   data->EnumeratePhysicalDeviceGroups = (PFN_vkEnumeratePhysicalDeviceGroups)next_gipa(*pInstance, "vkEnumeratePhysicalDeviceGroups");
+  data->EnumeratePhysicalDeviceGroupsKHR = (PFN_vkEnumeratePhysicalDeviceGroupsKHR)next_gipa(*pInstance, "vkEnumeratePhysicalDeviceGroupsKHR");
   data->EnumerateDeviceExtensionProperties = (PFN_vkEnumerateDeviceExtensionProperties)next_gipa(*pInstance, "vkEnumerateDeviceExtensionProperties");
   data->GetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)next_gipa(*pInstance, "vkGetPhysicalDeviceFeatures2");
   data->GetPhysicalDeviceFeatures2KHR = (PFN_vkGetPhysicalDeviceFeatures2KHR)next_gipa(*pInstance, "vkGetPhysicalDeviceFeatures2KHR");
 
+  bool stored = false;
   pthread_mutex_lock(&g_lock);
   for (int i = 0; i < MAX_ENTRIES; i++) {
     if (!g_instances[i]) {
       g_instances[i] = data;
+      stored = true;
       break;
     }
   }
   pthread_mutex_unlock(&g_lock);
+  if (!stored) {
+    if (next_destroy) next_destroy(*pInstance, pAllocator);
+    *pInstance = VK_NULL_HANDLE;
+    free(data);
+    return VK_ERROR_OUT_OF_HOST_MEMORY;
+  }
   return VK_SUCCESS;
 }
 
@@ -195,8 +210,8 @@ static VKAPI_ATTR void VKAPI_CALL layer_DestroyInstance(
   if (data) {
     for (int i = 0; i < MAX_ENTRIES; i++) {
       if (g_physdevs[i].inst == data) {
+        g_physdevs[i].handle = VK_NULL_HANDLE;
         g_physdevs[i].inst = NULL;
-        g_physdevs[i].dispatch_key = NULL;
         g_physdevs[i].checked = false;
         g_physdevs[i].hide_quad = false;
       }
@@ -234,18 +249,23 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_EnumeratePhysicalDevices(
   return res;
 }
 
-static VKAPI_ATTR VkResult VKAPI_CALL layer_EnumeratePhysicalDeviceGroups(
+static VkResult enum_physdev_groups_common(
     VkInstance instance,
     uint32_t *pPhysicalDeviceGroupCount,
-    VkPhysicalDeviceGroupProperties *pPhysicalDeviceGroupProperties) {
+    VkPhysicalDeviceGroupProperties *pPhysicalDeviceGroupProperties,
+    bool use_khr) {
   pthread_mutex_lock(&g_lock);
   InstanceData *inst = find_instance_locked(get_dispatch_key(instance));
   pthread_mutex_unlock(&g_lock);
-  if (!inst || !inst->EnumeratePhysicalDeviceGroups) {
+  if (!inst) {
+    return VK_ERROR_INITIALIZATION_FAILED;
+  }
+  PFN_vkEnumeratePhysicalDeviceGroups fn = use_khr ? inst->EnumeratePhysicalDeviceGroupsKHR : inst->EnumeratePhysicalDeviceGroups;
+  if (!fn) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
 
-  VkResult res = inst->EnumeratePhysicalDeviceGroups(instance, pPhysicalDeviceGroupCount, pPhysicalDeviceGroupProperties);
+  VkResult res = fn(instance, pPhysicalDeviceGroupCount, pPhysicalDeviceGroupProperties);
   if ((res == VK_SUCCESS || res == VK_INCOMPLETE) && pPhysicalDeviceGroupProperties && pPhysicalDeviceGroupCount) {
     pthread_mutex_lock(&g_lock);
     for (uint32_t g = 0; g < *pPhysicalDeviceGroupCount; g++) {
@@ -258,19 +278,24 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_EnumeratePhysicalDeviceGroups(
   return res;
 }
 
+static VKAPI_ATTR VkResult VKAPI_CALL layer_EnumeratePhysicalDeviceGroups(
+    VkInstance instance,
+    uint32_t *pPhysicalDeviceGroupCount,
+    VkPhysicalDeviceGroupProperties *pPhysicalDeviceGroupProperties) {
+  return enum_physdev_groups_common(instance, pPhysicalDeviceGroupCount, pPhysicalDeviceGroupProperties, false);
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_EnumeratePhysicalDeviceGroupsKHR(
+    VkInstance instance,
+    uint32_t *pPhysicalDeviceGroupCount,
+    VkPhysicalDeviceGroupProperties *pPhysicalDeviceGroupProperties) {
+  return enum_physdev_groups_common(instance, pPhysicalDeviceGroupCount, pPhysicalDeviceGroupProperties, true);
+}
+
 static InstanceData *find_instance_for_physdev(VkPhysicalDevice pd) {
-  void *key = get_dispatch_key(pd);
   pthread_mutex_lock(&g_lock);
-  PhysDevEntry *entry = find_physdev_locked(key);
-  InstanceData *inst = entry ? entry->inst : NULL;
-  if (!inst) {
-    for (int i = 0; i < MAX_ENTRIES; i++) {
-      if (g_instances[i]) {
-        inst = g_instances[i];
-        break;
-      }
-    }
-  }
+  PhysDevEntry *entry = find_physdev_locked(pd);
+  InstanceData *inst = entry ? entry->inst : find_instance_locked(get_dispatch_key(pd));
   pthread_mutex_unlock(&g_lock);
   return inst;
 }
@@ -399,6 +424,7 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layer_GetInstanceProcAddr(
   if (strcmp(pName, "vkDestroyInstance") == 0) return (PFN_vkVoidFunction)layer_DestroyInstance;
   if (strcmp(pName, "vkEnumeratePhysicalDevices") == 0) return (PFN_vkVoidFunction)layer_EnumeratePhysicalDevices;
   if (strcmp(pName, "vkEnumeratePhysicalDeviceGroups") == 0) return (PFN_vkVoidFunction)layer_EnumeratePhysicalDeviceGroups;
+  if (strcmp(pName, "vkEnumeratePhysicalDeviceGroupsKHR") == 0) return (PFN_vkVoidFunction)layer_EnumeratePhysicalDeviceGroupsKHR;
   if (strcmp(pName, "vkEnumerateDeviceExtensionProperties") == 0) return (PFN_vkVoidFunction)layer_EnumerateDeviceExtensionProperties;
   if (strcmp(pName, "vkGetPhysicalDeviceFeatures2") == 0) return (PFN_vkVoidFunction)layer_GetPhysicalDeviceFeatures2;
   if (strcmp(pName, "vkGetPhysicalDeviceFeatures2KHR") == 0) return (PFN_vkVoidFunction)layer_GetPhysicalDeviceFeatures2KHR;
