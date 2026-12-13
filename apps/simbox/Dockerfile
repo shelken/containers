@@ -4,12 +4,15 @@ FROM python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840e
 ARG SIMBOX_VERSION
 ARG X86SIM_VERSION
 
+# 除 Vulkan/Mesa（AMD/Intel/CPU）外，一并提供 GLVND 调度层作为闭源驱动（如 NVIDIA CDI）的标准用户态 ABI
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
       iproute2 \
+      libegl1 \
+      libglvnd0 \
+      libglx0 \
       libvulkan1 \
-      libxext6 \
       mesa-vulkan-drivers \
       openssl \
       tini \
