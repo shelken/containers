@@ -1,4 +1,17 @@
 # x86sim v0.13+ 要求 glibc 2.38/2.39+，需使用 Debian 13 (trixie)
+FROM python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS vk-layer-builder
+
+# 编译极简 Vulkan 隐式层，修正 Pascal 等旧驱动暴露 VK_KHR_shader_quad_control 却缺少 VK_KHR_shader_maximal_reconvergence 导致的管线校验失败
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc \
+      libc6-dev \
+      libvulkan-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY vk_hide_quad_control.c /build/vk_hide_quad_control.c
+RUN gcc -O2 -shared -fPIC -fvisibility=hidden -Wall -Wextra \
+      -o /build/libvk_hide_quad_control.so /build/vk_hide_quad_control.c -lpthread
+
 FROM python:3.15.3-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 ARG SIMBOX_VERSION
@@ -49,8 +62,11 @@ RUN groupadd --gid 1000 simbox && \
     useradd --uid 1000 --gid 1000 --home-dir /data/simbox --shell /bin/bash simbox && \
     install -d -m 0755 -o 1000 -g 1000 /data/simbox
 
+COPY --from=vk-layer-builder /build/libvk_hide_quad_control.so /usr/local/lib/libvk_hide_quad_control.so
+COPY vk_hide_quad_control.json /usr/share/vulkan/implicit_layer.d/vk_hide_quad_control.json
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/lib/libvk_hide_quad_control.so /usr/local/bin/entrypoint.sh && \
+    chmod 0644 /usr/share/vulkan/implicit_layer.d/vk_hide_quad_control.json
 
 ENV HOME=/data/simbox \
     SIMBOX_HOME=/data/simbox \

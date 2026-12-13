@@ -19,11 +19,17 @@ docker run --rm --entrypoint bash "${IMAGE}" -lc '
   for lib in libvulkan.so.1 libGLdispatch.so.0 libEGL.so.1 libGLX.so.0 libXext.so.6; do
     /sbin/ldconfig -p | grep -Fq "${lib}"
   done
-  vulkaninfo --summary >/dev/null
+  vulkaninfo --summary | grep -Fq "VK_LAYER_SHELKEN_hide_quad_control"
 '
 
-# 2. 验证真实 entrypoint 启动、8080 端口监听以及 SIGTERM 优雅退出
-cid="$(docker run -d --rm -p 127.0.0.1:18080:8080 "${IMAGE}")"
+# 2. 验证 entrypoint 会剥离 LaunchDaemons 目录与 plist 的组可写权限，随后监听 8080 并支持 SIGTERM 优雅退出
+cid="$(docker run -d --rm -p 127.0.0.1:18080:8080 --entrypoint bash "${IMAGE}" -lc '
+  mkdir -p /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons
+  touch /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons/test.plist
+  chmod 0775 /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons
+  chmod 0664 /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons/test.plist
+  exec /usr/bin/tini -- /usr/local/bin/entrypoint.sh
+')"
 cleanup() {
   docker rm -f "${cid}" >/dev/null 2>&1 || true
 }
@@ -46,6 +52,13 @@ done
 if [ "${ready}" -ne 1 ]; then
   echo "timed out waiting for simbox port 8080:" >&2
   docker logs "${cid}" >&2 || true
+  exit 1
+fi
+
+dir_mode="$(docker exec "${cid}" stat -c '%a' /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons)"
+plist_mode="$(docker exec "${cid}" stat -c '%a' /data/simbox/xdg/data/x86sim/var/device-a64-test/LaunchDaemons/test.plist)"
+if [ "${dir_mode}" != "755" ] || [ "${plist_mode}" != "644" ]; then
+  echo "expected LaunchDaemons modes 755/644 after entrypoint, got ${dir_mode}/${plist_mode}" >&2
   exit 1
 fi
 

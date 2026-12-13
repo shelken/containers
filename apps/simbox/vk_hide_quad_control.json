@@ -1,0 +1,14 @@
+{
+  "file_format_version": "1.2.0",
+  "layer": {
+    "name": "VK_LAYER_SHELKEN_hide_quad_control",
+    "type": "GLOBAL",
+    "library_path": "/usr/local/lib/libvk_hide_quad_control.so",
+    "api_version": "1.4.309",
+    "implementation_version": "1",
+    "description": "Hide VK_KHR_shader_quad_control when VK_KHR_shader_maximal_reconvergence is absent",
+    "disable_environment": {
+      "DISABLE_VK_LAYER_SHELKEN_HIDE_QUAD_CONTROL": "1"
+    }
+  }
+}
