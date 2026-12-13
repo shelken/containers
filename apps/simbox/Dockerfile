@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       curl \
       iproute2 \
       libvulkan1 \
+      libxext6 \
       mesa-vulkan-drivers \
       openssl \
       tini \
