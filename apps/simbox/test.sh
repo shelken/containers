@@ -16,7 +16,10 @@ docker run --rm --entrypoint bash "${IMAGE}" -lc '
   "${SIMBOX_X86SIM_BIN}" x86sim --help >/dev/null
   "${SIMBOX_X86SIM_BIN}" aot setup check --json > /tmp/x86sim-check/check.json || true
   python3 -c '\''import json; data = json.load(open("/tmp/x86sim-check/check.json")); checks = {c["name"]: c for c in data.get("checks", [])}; print(json.dumps(checks, indent=2)); assert checks.get("Programs", {}).get("level") == "ok", checks.get("Programs"); assert "Shared libraries" not in checks, checks.get("Shared libraries")'\''
-  /sbin/ldconfig -p | grep -q "libXext\.so\.6"
+  for lib in libvulkan.so.1 libGLdispatch.so.0 libEGL.so.1 libGLX.so.0 libXext.so.6; do
+    /sbin/ldconfig -p | grep -Fq "${lib}"
+  done
+  vulkaninfo --summary >/dev/null
 '
 
 # 2. 验证真实 entrypoint 启动、8080 端口监听以及 SIGTERM 优雅退出
