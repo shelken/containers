@@ -68,7 +68,7 @@ jobs:
     uses: ./.github/workflows/app-builder.yaml
     permissions:
       attestations: write
-      contents: write
+      contents: read
       id-token: write
       packages: write
     strategy:
