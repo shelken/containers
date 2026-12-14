@@ -3,7 +3,7 @@ ARG RUNNER_VERSION
 FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION} AS runner
 FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 FROM docker.io/oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
-FROM docker.io/mikefarah/yq:4.54.3@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2 AS yq
+FROM docker.io/mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a613aa7694de6dc71b AS yq
 FROM ghcr.io/jdx/mise:2026.12.7@sha256:c3f74f2603aebb39f07537398680b099767730ee9cac702948c47a11aeaeeaa0 AS mise
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:8.0.34-noble@sha256:7745316518f2abec3e133889558c2e8d4b616d3ca138db4c5b8c0914a0af3919
